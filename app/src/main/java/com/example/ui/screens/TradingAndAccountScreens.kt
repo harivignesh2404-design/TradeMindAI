@@ -93,7 +93,7 @@ fun PaperTradingScreen(
     orders: List<PaperOrder>,
     fxRateToAccount: (String, String) -> Double,
     onSelectSymbol: (String) -> Unit,
-    onPlaceOrder: (String, String, String, Double, Double?, Double?, Double?, Double?) -> Unit,
+    onPlaceOrder: (String, String, String, Double, Double?, Double?, Double?, Double?, Double, Double) -> Unit,
     onCancelOrder: (String) -> Unit,
     onResetAccount: (Double, String) -> Unit
 ) {
@@ -109,6 +109,8 @@ fun PaperTradingScreen(
     var stopText by remember(selectedSymbol) { mutableStateOf("%.2f".format(livePrice)) }
     var slText by remember(selectedSymbol) { mutableStateOf("%.2f".format(livePrice * 0.985)) }
     var tpText by remember(selectedSymbol) { mutableStateOf("%.2f".format(livePrice * 1.03)) }
+    var slippageText by remember { mutableStateOf("0.05") }
+    var spreadText by remember { mutableStateOf("0.02") }
     var showResetDialog by remember { mutableStateOf(false) }
     var resetCapitalText by remember(profile?.paperInitialCapital) {
         mutableStateOf("%.0f".format(profile?.paperInitialCapital ?: 100_000.0))
@@ -290,9 +292,32 @@ fun PaperTradingScreen(
                         )
                     }
 
+                    if (orderType == "MARKET") {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedTextField(
+                                value = slippageText,
+                                onValueChange = { slippageText = it },
+                                label = { Text("Slippage %") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("paper_order_slippage_input")
+                            )
+                            OutlinedTextField(
+                                value = spreadText,
+                                onValueChange = { spreadText = it },
+                                label = { Text("Spread %") },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                singleLine = true,
+                                modifier = Modifier.weight(1f).testTag("paper_order_spread_input")
+                            )
+                        }
+                    }
+
                     Button(
                         onClick = {
                             val qty = qtyText.toDoubleOrNull() ?: 0.0
+                            val slip = slippageText.toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.05
+                            val spread = spreadText.toDoubleOrNull()?.coerceIn(0.0, 5.0) ?: 0.02
                             onPlaceOrder(
                                 activeInst.symbol,
                                 side,
@@ -301,7 +326,9 @@ fun PaperTradingScreen(
                                 if (orderType == "LIMIT") limitText.toDoubleOrNull() else null,
                                 if (orderType == "STOP") stopText.toDoubleOrNull() else null,
                                 slText.toDoubleOrNull(),
-                                tpText.toDoubleOrNull()
+                                tpText.toDoubleOrNull(),
+                                slip,
+                                spread
                             )
                         },
                         colors = ButtonDefaults.buttonColors(
@@ -312,6 +339,8 @@ fun PaperTradingScreen(
                     ) {
                         Text("Submit $side $orderType Paper Order (Risk Checked)", fontWeight = FontWeight.Bold)
                     }
+
+                    TerminalDisclaimerBanner("Paper trading simulation only. Slippage, fills, and metrics are informational output, not financial advice.")
                 }
             }
         }

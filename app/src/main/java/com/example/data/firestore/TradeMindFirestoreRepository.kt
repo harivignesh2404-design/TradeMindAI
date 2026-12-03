@@ -99,6 +99,41 @@ class TradeMindFirestoreRepository(
         )
     }
 
+    suspend fun getUserProfileOnce(uid: String): UserProfile? {
+        val signedUid = requireUserId()
+        check(signedUid == uid)
+        val snap = userDoc(uid).get().await()
+        return if (snap.exists()) {
+            snap.toObject(UserProfile::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+        } else null
+    }
+
+    suspend fun getOpenPositionsOnce(uid: String): List<PaperPosition> {
+        val signedUid = requireUserId()
+        check(signedUid == uid)
+        return userDoc(uid).collection("paperPositions")
+            .get().await()
+            .toObjects(PaperPosition::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            .filter { it.status == "OPEN" }
+    }
+
+    suspend fun getPendingOrdersOnce(uid: String): List<PaperOrder> {
+        val signedUid = requireUserId()
+        check(signedUid == uid)
+        return userDoc(uid).collection("paperOrders")
+            .get().await()
+            .toObjects(PaperOrder::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+            .filter { it.status == "PENDING" }
+    }
+
+    suspend fun getStrategiesOnce(uid: String): List<TradingStrategy> {
+        val signedUid = requireUserId()
+        check(signedUid == uid)
+        return userDoc(uid).collection("strategies")
+            .get().await()
+            .toObjects(TradingStrategy::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+    }
+
     suspend fun ensureUserInitialized(uid: String, displayName: String, email: String): Result<Unit> {
         val path = "users/$uid"
         return try {
@@ -432,7 +467,9 @@ class TradeMindFirestoreRepository(
         order: PaperOrder,
         fxRateToAccountCurrency: Double,
         stopLoss: Double?,
-        takeProfit: Double?
+        takeProfit: Double?,
+        auditEventType: String = "PAPER_ORDER_FILLED",
+        auditCategory: String = "PAPER"
     ): Result<Unit> {
         val safeOrderId = sanitizeDocId("ord_${order.clientOrderId}")
         val orderPath = "users/$uid/paperOrders/$safeOrderId"
@@ -660,9 +697,236 @@ class TradeMindFirestoreRepository(
 
             appendAuditLog(
                 uid,
-                "PAPER_ORDER_FILLED",
+                auditEventType,
+                auditCategory,
+                "${order.side} ${order.quantity} ${order.symbol} @ ${"%.2f".format(order.executedPrice)} ${order.currency} (${order.notes ?: ""})",
+                if (auditEventType in listOf("STOP_LOSS", "TAKE_PROFIT")) "WARNING" else "INFO"
+            )
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, orderPath)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fillPendingPaperOrderTransaction(
+        uid: String,
+        pendingOrder: PaperOrder,
+        fillPrice: Double,
+        fxRateToAccountCurrency: Double,
+        fillReason: String
+    ): Result<Unit> {
+        val orderId = pendingOrder.id
+        if (orderId.isBlank()) return Result.failure(IllegalArgumentException("Pending order id is blank"))
+        val orderPath = "users/$uid/paperOrders/$orderId"
+        return try {
+            val signedUid = requireUserId()
+            check(signedUid == uid)
+            val rate = if (fxRateToAccountCurrency > 0.0) fxRateToAccountCurrency else 1.0
+            val orderRef = userDoc(uid).collection("paperOrders").document(orderId)
+            val posId = sanitizeDocId("pos_${pendingOrder.symbol}")
+            val posRef = userDoc(uid).collection("paperPositions").document(posId)
+
+            val notionalAccount = pendingOrder.quantity * fillPrice * rate
+            val feeAccount = notionalAccount * 0.0005
+
+            db.runTransaction { tx ->
+                val orderSnap = tx.get(orderRef)
+                if (!orderSnap.exists() || orderSnap.getString("status") != "PENDING") {
+                    throw IllegalStateException("Order $orderId is no longer PENDING.")
+                }
+
+                val userSnap = tx.get(userDoc(uid))
+                val availBalance = userSnap.getDouble("paperAvailableBalance") ?: 0.0
+                val realizedTotal = userSnap.getDouble("paperRealizedPnl") ?: 0.0
+                val posSnap = tx.get(posRef)
+                val existingPos = if (posSnap.exists()) {
+                    posSnap.toObject(PaperPosition::class.java)
+                } else null
+
+                if (pendingOrder.side == "BUY") {
+                    if (existingPos != null && existingPos.status == "OPEN" && existingPos.side == "SHORT") {
+                        val closeQty = minOf(pendingOrder.quantity, existingPos.quantity)
+                        val pnlAccount = (existingPos.avgEntryPrice - fillPrice) * closeQty * rate - feeAccount
+                        val marginRelease = existingPos.avgEntryPrice * closeQty * rate
+                        val remaining = existingPos.quantity - closeQty
+                        tx.update(
+                            userDoc(uid),
+                            mapOf(
+                                "paperAvailableBalance" to (availBalance + marginRelease + pnlAccount).coerceAtLeast(0.0),
+                                "paperRealizedPnl" to (realizedTotal + pnlAccount),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        if (remaining <= 0.00001) {
+                            tx.update(
+                                posRef,
+                                mapOf(
+                                    "quantity" to 0.0,
+                                    "realizedPnl" to (existingPos.realizedPnl + pnlAccount),
+                                    "status" to "CLOSED",
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        } else {
+                            tx.update(
+                                posRef,
+                                mapOf(
+                                    "quantity" to remaining,
+                                    "realizedPnl" to (existingPos.realizedPnl + pnlAccount),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    } else {
+                        val required = notionalAccount + feeAccount
+                        if (required > availBalance) {
+                            throw IllegalStateException("Insufficient paper balance for pending BUY fill.")
+                        }
+                        tx.update(
+                            userDoc(uid),
+                            mapOf(
+                                "paperAvailableBalance" to (availBalance - required).coerceAtLeast(0.0),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        if (existingPos != null && existingPos.status == "OPEN" && existingPos.side == "LONG") {
+                            val newQty = existingPos.quantity + pendingOrder.quantity
+                            val newAvg = ((existingPos.avgEntryPrice * existingPos.quantity) + (fillPrice * pendingOrder.quantity)) / newQty
+                            tx.update(
+                                posRef,
+                                mapOf(
+                                    "quantity" to newQty,
+                                    "avgEntryPrice" to newAvg,
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        } else if (posSnap.exists()) {
+                            tx.update(
+                                posRef,
+                                buildMap {
+                                    put("side", "LONG")
+                                    put("quantity", pendingOrder.quantity)
+                                    put("avgEntryPrice", fillPrice)
+                                    if (!pendingOrder.strategyId.isNullOrBlank()) put("strategyId", pendingOrder.strategyId.take(64))
+                                    put("status", "OPEN")
+                                    put("updatedAt", FieldValue.serverTimestamp())
+                                }
+                            )
+                        } else {
+                            val newPos = PaperPosition(
+                                symbol = pendingOrder.symbol,
+                                market = pendingOrder.market,
+                                exchange = pendingOrder.exchange,
+                                side = "LONG",
+                                quantity = pendingOrder.quantity,
+                                avgEntryPrice = fillPrice,
+                                realizedPnl = 0.0,
+                                currency = pendingOrder.currency,
+                                status = "OPEN",
+                                strategyId = pendingOrder.strategyId
+                            )
+                            tx.set(posRef, newPos.toCreateMap())
+                        }
+                    }
+                } else {
+                    if (existingPos != null && existingPos.status == "OPEN" && existingPos.side == "LONG") {
+                        val closeQty = minOf(pendingOrder.quantity, existingPos.quantity)
+                        val proceeds = closeQty * fillPrice * rate - feeAccount
+                        val pnlAccount = (fillPrice - existingPos.avgEntryPrice) * closeQty * rate - feeAccount
+                        val remaining = existingPos.quantity - closeQty
+                        tx.update(
+                            userDoc(uid),
+                            mapOf(
+                                "paperAvailableBalance" to (availBalance + proceeds).coerceAtLeast(0.0),
+                                "paperRealizedPnl" to (realizedTotal + pnlAccount),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        if (remaining <= 0.00001) {
+                            tx.update(
+                                posRef,
+                                mapOf(
+                                    "quantity" to 0.0,
+                                    "realizedPnl" to (existingPos.realizedPnl + pnlAccount),
+                                    "status" to "CLOSED",
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        } else {
+                            tx.update(
+                                posRef,
+                                mapOf(
+                                    "quantity" to remaining,
+                                    "realizedPnl" to (existingPos.realizedPnl + pnlAccount),
+                                    "updatedAt" to FieldValue.serverTimestamp()
+                                )
+                            )
+                        }
+                    } else {
+                        val required = notionalAccount + feeAccount
+                        if (required > availBalance) {
+                            throw IllegalStateException("Insufficient margin balance for pending SHORT fill.")
+                        }
+                        tx.update(
+                            userDoc(uid),
+                            mapOf(
+                                "paperAvailableBalance" to (availBalance - required).coerceAtLeast(0.0),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            )
+                        )
+                        if (posSnap.exists()) {
+                            tx.update(
+                                posRef,
+                                buildMap {
+                                    put("side", "SHORT")
+                                    put("quantity", pendingOrder.quantity)
+                                    put("avgEntryPrice", fillPrice)
+                                    if (!pendingOrder.strategyId.isNullOrBlank()) put("strategyId", pendingOrder.strategyId.take(64))
+                                    put("status", "OPEN")
+                                    put("updatedAt", FieldValue.serverTimestamp())
+                                }
+                            )
+                        } else {
+                            val newPos = PaperPosition(
+                                symbol = pendingOrder.symbol,
+                                market = pendingOrder.market,
+                                exchange = pendingOrder.exchange,
+                                side = "SHORT",
+                                quantity = pendingOrder.quantity,
+                                avgEntryPrice = fillPrice,
+                                realizedPnl = 0.0,
+                                currency = pendingOrder.currency,
+                                status = "OPEN",
+                                strategyId = pendingOrder.strategyId
+                            )
+                            tx.set(posRef, newPos.toCreateMap())
+                        }
+                    }
+                }
+
+                val mergedNotes = listOfNotNull(pendingOrder.notes?.takeIf { it.isNotBlank() }, fillReason)
+                    .joinToString(" | ")
+                    .take(300)
+                tx.update(
+                    orderRef,
+                    mapOf(
+                        "status" to "FILLED",
+                        "executedPrice" to fillPrice,
+                        "tradingCost" to feeAccount,
+                        "notes" to mergedNotes,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }.await()
+
+            appendAuditLog(
+                uid,
+                "PENDING_ORDER_FILLED",
                 "PAPER",
-                "${order.side} ${order.quantity} ${order.symbol} @ ${order.executedPrice} ${order.currency}",
+                "$fillReason: ${pendingOrder.side} ${pendingOrder.quantity} ${pendingOrder.symbol} @ ${"%.2f".format(fillPrice)} ${pendingOrder.currency}",
                 "INFO"
             )
             Result.success(Unit)

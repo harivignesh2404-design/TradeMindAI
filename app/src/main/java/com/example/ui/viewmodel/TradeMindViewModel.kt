@@ -1,5 +1,6 @@
 package com.example.ui.viewmodel
 
+import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -35,10 +36,12 @@ import com.example.data.firestore.UiState
 import com.example.data.market.MarketCatalog
 import com.example.data.market.MarketDataRepository
 import com.example.domain.backtest.BacktestingEngine
+import com.example.domain.execution.PositionMonitor
 import com.example.domain.ml.MlPredictionEngine
 import com.example.domain.risk.RiskManagementEngine
 import com.example.domain.signals.SignalGeneratorEngine
 import com.example.domain.ta.TechnicalAnalysisEngine
+import com.example.worker.AutomatedPaperScheduler
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -58,13 +61,18 @@ class TradeMindViewModel(
     private val aiRepo: GeminiAiRepository,
     val currentUserId: String,
     private val userDisplayName: String,
-    private val userEmail: String
+    private val userEmail: String,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     companion object {
         private const val TAG = "TradeMindVM"
         private const val STOP_TIMEOUT_MS = 5000L
+        const val DEFAULT_SLIPPAGE_PCT = 0.05
+        const val DEFAULT_SPREAD_PCT = 0.02
     }
+
+    private val positionMonitor = PositionMonitor(firestoreRepo, marketRepo)
 
     private fun <T> observeWrapped(flow: kotlinx.coroutines.flow.Flow<T>, label: String): StateFlow<UiState<T>> =
         flow
@@ -182,11 +190,22 @@ class TradeMindViewModel(
     private val _savedScreenerFilter = MutableStateFlow("ALL")
     val savedScreenerFilter: StateFlow<String> = _savedScreenerFilter.asStateFlow()
 
+    val isBackgroundAutomationEnabled: StateFlow<Boolean> = if (appContext != null) {
+        AutomatedPaperScheduler.isScheduledFlow(appContext)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
+                initialValue = false
+            )
+    } else {
+        MutableStateFlow(false).asStateFlow()
+    }
+
     init {
         viewModelScope.launch {
             firestoreRepo.ensureUserInitialized(currentUserId, userDisplayName, userEmail)
             marketRepo.getUsdToInr()
-            refreshAllMarketData()
+            refreshMarketDataInternal()
             refreshProviderHealth()
         }
     }
@@ -216,19 +235,53 @@ class TradeMindViewModel(
 
     fun refreshAllMarketData() {
         viewModelScope.launch {
-            _isLoadingMarket.value = true
+            refreshMarketDataInternal()
+        }
+    }
+
+    private suspend fun refreshMarketDataInternal() {
+        _isLoadingMarket.value = true
+        try {
+            val list = marketRepo.fetchAllQuotes()
+            val quotesMap = list.associateBy { it.symbol }
+            _quotes.value = quotesMap
+            loadInstrumentAnalytics(_selectedInstrument.value, _selectedTimeframe.value)
+            refreshMultiMarketSignals(list)
+
+            val (stopsClosed, pendingFilled) = positionMonitor.checkStopsAndPendingFills(currentUserId, quotesMap)
+            if (stopsClosed > 0 || pendingFilled > 0) {
+                val parts = buildList {
+                    if (stopsClosed > 0) add("$stopsClosed SL/TP exit(s)")
+                    if (pendingFilled > 0) add("$pendingFilled pending order fill(s)")
+                }
+                _statusBanner.value = "Execution Engine processed ${parts.joinToString(" & ")}."
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed refreshing market data", e)
+            _statusBanner.value = "Market refresh error: ${e.localizedMessage ?: "Network issue"}"
+        } finally {
+            _isLoadingMarket.value = false
+        }
+    }
+
+    fun checkStops() {
+        viewModelScope.launch {
             try {
-                val list = marketRepo.fetchAllQuotes()
-                _quotes.value = list.associateBy { it.symbol }
-                loadInstrumentAnalytics(_selectedInstrument.value, _selectedTimeframe.value)
-                refreshMultiMarketSignals(list)
+                val quotesMap = _quotes.value.ifEmpty {
+                    val fetched = marketRepo.fetchAllQuotes().associateBy { it.symbol }
+                    _quotes.value = fetched
+                    fetched
+                }
+                val closed = positionMonitor.checkStops(currentUserId, quotesMap)
+                if (closed > 0) {
+                    _statusBanner.value = "Position Monitor closed $closed position(s) at SL/TP."
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "Failed refreshing market data", e)
-                _statusBanner.value = "Market refresh error: ${e.localizedMessage ?: "Network issue"}"
-            } finally {
-                _isLoadingMarket.value = false
+                Log.w(TAG, "checkStops skipped/failed", e)
             }
         }
     }
@@ -376,22 +429,63 @@ class TradeMindViewModel(
         stopPrice: Double?,
         stopLossPrice: Double?,
         takeProfitPrice: Double?,
-        strategyId: String? = null
+        strategyId: String? = null,
+        slippagePct: Double = DEFAULT_SLIPPAGE_PCT,
+        spreadPct: Double = DEFAULT_SPREAD_PCT
     ) {
-        val profile = (profileState.value as? UiState.Success)?.data
+        viewModelScope.launch {
+            submitPaperOrder(
+                symbol = symbol,
+                side = side,
+                orderType = orderType,
+                quantity = quantity,
+                limitPrice = limitPrice,
+                stopPrice = stopPrice,
+                stopLossPrice = stopLossPrice,
+                takeProfitPrice = takeProfitPrice,
+                strategyId = strategyId,
+                slippagePct = slippagePct,
+                spreadPct = spreadPct
+            )
+        }
+    }
+
+    private suspend fun submitPaperOrder(
+        symbol: String,
+        side: String,
+        orderType: String,
+        quantity: Double,
+        limitPrice: Double?,
+        stopPrice: Double?,
+        stopLossPrice: Double?,
+        takeProfitPrice: Double?,
+        strategyId: String? = null,
+        slippagePct: Double = DEFAULT_SLIPPAGE_PCT,
+        spreadPct: Double = DEFAULT_SPREAD_PCT
+    ): Boolean {
+        val profile = firestoreRepo.getUserProfileOnce(currentUserId)
+            ?: (profileState.value as? UiState.Success)?.data
         if (profile == null) {
             _statusBanner.value = "Profile not loaded yet."
-            return
+            return false
         }
         val inst = MarketCatalog.findInstrument(symbol)
-        val quote = _quotes.value[symbol]
-        val openPositions = (paperPositionsState.value as? UiState.Success)?.data.orEmpty().filter { it.status == "OPEN" }
+        val quote = _quotes.value[symbol] ?: marketRepo.fetchQuote(inst)
+        val openPositions = firestoreRepo.getOpenPositionsOnce(currentUserId)
         val fxRate = marketRepo.getFxConversionRate(inst.currency, profile.baseCurrency)
+
+        val basePrice = quote.currentPrice
+        val execPrice = if (orderType == "MARKET") {
+            RiskManagementEngine.applySlippageAndSpread(basePrice, side, slippagePct, spreadPct)
+        } else {
+            basePrice
+        }
+        val evalQuote = if (orderType == "MARKET") quote.copy(currentPrice = execPrice) else quote
 
         val riskCheck = RiskManagementEngine.evaluateOrder(
             profile = profile,
             instrument = inst,
-            quote = quote,
+            quote = evalQuote,
             side = side,
             requestedQuantity = quantity,
             stopLossPrice = stopLossPrice,
@@ -400,51 +494,57 @@ class TradeMindViewModel(
             fxRateToAccountCurrency = fxRate
         )
 
-        viewModelScope.launch {
-            when (riskCheck) {
-                is RiskEvaluationResult.Rejected -> {
-                    val reasonText = riskCheck.reasons.joinToString(" | ")
-                    _statusBanner.value = "Risk Gate Blocked: $reasonText"
-                    firestoreRepo.appendAuditLog(
-                        currentUserId,
-                        "RISK_ORDER_BLOCKED",
-                        "RISK",
-                        "Blocked $side $quantity $symbol: $reasonText",
-                        "WARNING"
-                    )
+        return when (riskCheck) {
+            is RiskEvaluationResult.Rejected -> {
+                val reasonText = riskCheck.reasons.joinToString(" | ")
+                _statusBanner.value = "Risk Gate Blocked: $reasonText"
+                firestoreRepo.appendAuditLog(
+                    currentUserId,
+                    "RISK_ORDER_BLOCKED",
+                    "RISK",
+                    "Blocked $side $quantity $symbol: $reasonText",
+                    "WARNING"
+                )
+                false
+            }
+            is RiskEvaluationResult.Approved -> {
+                val notesPrefix = if (strategyId != null) "Automated paper execution" else "Manual paper order"
+                val slippageNote = if (orderType == "MARKET") {
+                    "Slippage ${"%.2f".format(slippagePct)}%, Spread ${"%.2f".format(spreadPct)}%"
+                } else {
+                    "Pending $orderType (configured slippage ${"%.2f".format(slippagePct)}%)"
                 }
-                is RiskEvaluationResult.Approved -> {
-                    val execPrice = quote?.currentPrice ?: inst.referencePrice
-                    val order = PaperOrder(
-                        clientOrderId = UUID.randomUUID().toString().take(16),
-                        symbol = inst.symbol,
-                        market = inst.market.name,
-                        exchange = inst.exchange,
-                        side = side,
-                        orderType = orderType,
-                        quantity = quantity,
-                        limitPrice = limitPrice,
-                        stopPrice = stopPrice,
-                        executedPrice = execPrice,
-                        tradingCost = riskCheck.estimatedCostInAccountCurrency,
-                        status = if (orderType == "MARKET") "FILLED" else "PENDING",
-                        strategyId = strategyId,
-                        currency = inst.currency,
-                        notes = if (strategyId != null) "Automated paper execution" else "Manual paper order"
-                    )
-                    val res = firestoreRepo.executePaperOrderTransaction(
-                        uid = currentUserId,
-                        order = order,
-                        fxRateToAccountCurrency = fxRate,
-                        stopLoss = stopLossPrice,
-                        takeProfit = takeProfitPrice
-                    )
-                    _statusBanner.value = if (res.isSuccess) {
-                        "Order ${order.status}: $side $quantity ${inst.symbol} @ ${"%.2f".format(execPrice)}"
-                    } else {
-                        "Order failed: ${res.exceptionOrNull()?.localizedMessage ?: "Transaction error"}"
-                    }
+                val order = PaperOrder(
+                    clientOrderId = UUID.randomUUID().toString().take(16),
+                    symbol = inst.symbol,
+                    market = inst.market.name,
+                    exchange = inst.exchange,
+                    side = side,
+                    orderType = orderType,
+                    quantity = quantity,
+                    limitPrice = limitPrice,
+                    stopPrice = stopPrice,
+                    executedPrice = if (orderType == "MARKET") execPrice else 0.0,
+                    tradingCost = riskCheck.estimatedCostInAccountCurrency,
+                    status = if (orderType == "MARKET") "FILLED" else "PENDING",
+                    strategyId = strategyId,
+                    currency = inst.currency,
+                    notes = "$notesPrefix | $slippageNote"
+                )
+                val res = firestoreRepo.executePaperOrderTransaction(
+                    uid = currentUserId,
+                    order = order,
+                    fxRateToAccountCurrency = fxRate,
+                    stopLoss = stopLossPrice,
+                    takeProfit = takeProfitPrice
+                )
+                _statusBanner.value = if (res.isSuccess) {
+                    val priceLabel = if (orderType == "MARKET") execPrice else (limitPrice ?: stopPrice ?: execPrice)
+                    "Order ${order.status}: $side $quantity ${inst.symbol} @ ${"%.2f".format(priceLabel)}"
+                } else {
+                    "Order failed: ${res.exceptionOrNull()?.localizedMessage ?: "Transaction error"}"
                 }
+                res.isSuccess
             }
         }
     }
@@ -489,7 +589,7 @@ class TradeMindViewModel(
                     val riskBudget = profile.paperAvailableBalance * (profile.riskPerTradePct / 100.0)
                     val qty = (riskBudget / (quote.currentPrice * fx * (strat.stopLossPct / 100.0))).coerceAtLeast(0.01)
                     val roundedQty = kotlin.math.round(qty * 100.0) / 100.0
-                    placePaperOrder(
+                    val executed = submitPaperOrder(
                         symbol = inst.symbol,
                         side = sig.action.name,
                         orderType = "MARKET",
@@ -500,7 +600,7 @@ class TradeMindViewModel(
                         takeProfitPrice = sig.targetLevels.firstOrNull(),
                         strategyId = strat.id
                     )
-                    ordersAttempted++
+                    if (executed) ordersAttempted++
                 }
             }
             firestoreRepo.appendAuditLog(
@@ -512,6 +612,33 @@ class TradeMindViewModel(
             )
             if (ordersAttempted == 0) {
                 _statusBanner.value = "Evaluated $evaluated strategies: conditions currently HOLD/neutral."
+            }
+        }
+    }
+
+    fun toggleBackgroundAutomation(enabled: Boolean) {
+        val ctx = appContext ?: return
+        viewModelScope.launch {
+            if (enabled) {
+                AutomatedPaperScheduler.schedule(ctx)
+                firestoreRepo.appendAuditLog(
+                    currentUserId,
+                    "BACKGROUND_WORKER_ENABLED",
+                    "EXECUTION",
+                    "Scheduled 15-minute WorkManager AutomatedPaperWorker (paper-only, risk-gated).",
+                    "INFO"
+                )
+                _statusBanner.value = "Background Auto-Paper Worker scheduled (every 15 min)."
+            } else {
+                AutomatedPaperScheduler.cancel(ctx)
+                firestoreRepo.appendAuditLog(
+                    currentUserId,
+                    "BACKGROUND_WORKER_DISABLED",
+                    "EXECUTION",
+                    "Cancelled WorkManager AutomatedPaperWorker.",
+                    "INFO"
+                )
+                _statusBanner.value = "Background Auto-Paper Worker disabled."
             }
         }
     }

@@ -6,13 +6,17 @@ import com.example.core.model.DataFeedSource
 import com.example.core.model.MarketCategory
 import com.example.core.model.MarketQuote
 import com.example.core.model.MarketSessionStatus
+import com.example.core.model.PaperOrder
 import com.example.core.model.PaperPosition
 import com.example.core.model.RiskEvaluationResult
 import com.example.core.model.SignalAction
 import com.example.core.model.Timeframe
 import com.example.core.model.UserProfile
 import com.example.data.market.MarketCatalog
+import com.example.data.market.YahooFinanceAdapter
 import com.example.domain.backtest.BacktestingEngine
+import com.example.domain.execution.ExitTriggerReason
+import com.example.domain.execution.PositionMonitor
 import com.example.domain.ml.MlPredictionEngine
 import com.example.domain.risk.RiskManagementEngine
 import com.example.domain.signals.SignalGeneratorEngine
@@ -232,5 +236,165 @@ class TradeMindEnginesTest {
             mlPrediction = ml
         )
         assertEquals(SignalAction.NO_TRADE, staleSignal.action)
+    }
+
+    private fun testQuote(symbol: String, price: Double, stale: Boolean = false): MarketQuote =
+        MarketQuote(
+            symbol = symbol,
+            market = MarketCategory.STOCKS,
+            exchange = "NASDAQ",
+            currency = "USD",
+            currentPrice = price,
+            previousClose = price,
+            changePercent = 0.0,
+            dailyHigh = price * 1.01,
+            dailyLow = price * 0.99,
+            volume = 100_000.0,
+            marketCapLabel = "$1T",
+            annualizedVolatilityPct = 20.0,
+            timestampUtcMillis = System.currentTimeMillis(),
+            feedSource = DataFeedSource.LIVE_PUBLIC_API,
+            providerName = "Yahoo Finance",
+            sessionStatus = MarketSessionStatus.OPEN,
+            isStale = stale
+        )
+
+    @Test
+    fun `position monitor triggers stop-loss for long and short positions`() {
+        val longPos = PaperPosition(
+            id = "pos_1",
+            symbol = "AAPL",
+            side = "LONG",
+            quantity = 10.0,
+            avgEntryPrice = 220.0,
+            stopLoss = 210.0,
+            takeProfit = 240.0,
+            status = "OPEN"
+        )
+        assertNull(PositionMonitor.evaluatePositionExit(longPos, testQuote("AAPL", 215.0)))
+        assertNull(PositionMonitor.evaluatePositionExit(longPos, testQuote("AAPL", 205.0, stale = true)))
+
+        val longSlHit = PositionMonitor.evaluatePositionExit(longPos, testQuote("AAPL", 209.5))
+        assertNotNull(longSlHit)
+        assertEquals(ExitTriggerReason.STOP_LOSS, longSlHit!!.reason)
+        assertEquals(209.5, longSlHit.executionPrice, 0.0001)
+
+        val shortPos = PaperPosition(
+            id = "pos_2",
+            symbol = "NVDA",
+            side = "SHORT",
+            quantity = 5.0,
+            avgEntryPrice = 140.0,
+            stopLoss = 148.0,
+            takeProfit = 125.0,
+            status = "OPEN"
+        )
+        assertNull(PositionMonitor.evaluatePositionExit(shortPos, testQuote("NVDA", 142.0)))
+        val shortSlHit = PositionMonitor.evaluatePositionExit(shortPos, testQuote("NVDA", 148.0))
+        assertNotNull(shortSlHit)
+        assertEquals(ExitTriggerReason.STOP_LOSS, shortSlHit!!.reason)
+        assertEquals(148.0, shortSlHit.executionPrice, 0.0001)
+    }
+
+    @Test
+    fun `position monitor triggers take-profit for long and short positions`() {
+        val longPos = PaperPosition(
+            id = "pos_3",
+            symbol = "AAPL",
+            side = "LONG",
+            quantity = 10.0,
+            avgEntryPrice = 220.0,
+            stopLoss = 210.0,
+            takeProfit = 240.0,
+            status = "OPEN"
+        )
+        val longTpHit = PositionMonitor.evaluatePositionExit(longPos, testQuote("AAPL", 241.0))
+        assertNotNull(longTpHit)
+        assertEquals(ExitTriggerReason.TAKE_PROFIT, longTpHit!!.reason)
+        assertEquals(241.0, longTpHit.executionPrice, 0.0001)
+
+        val shortPos = PaperPosition(
+            id = "pos_4",
+            symbol = "NVDA",
+            side = "SHORT",
+            quantity = 5.0,
+            avgEntryPrice = 140.0,
+            stopLoss = 148.0,
+            takeProfit = 125.0,
+            status = "OPEN"
+        )
+        val shortTpHit = PositionMonitor.evaluatePositionExit(shortPos, testQuote("NVDA", 124.5))
+        assertNotNull(shortTpHit)
+        assertEquals(ExitTriggerReason.TAKE_PROFIT, shortTpHit!!.reason)
+        assertEquals(124.5, shortTpHit.executionPrice, 0.0001)
+    }
+
+    @Test
+    fun `pending limit and stop order fill conditions evaluate accurately`() {
+        val buyLimit = PaperOrder(
+            id = "ord_bl",
+            symbol = "AAPL",
+            side = "BUY",
+            orderType = "LIMIT",
+            quantity = 4.0,
+            limitPrice = 215.0,
+            status = "PENDING"
+        )
+        assertNull(PositionMonitor.evaluatePendingOrderFill(buyLimit, testQuote("AAPL", 216.0)))
+        val buyLimitFill = PositionMonitor.evaluatePendingOrderFill(buyLimit, testQuote("AAPL", 214.5))
+        assertNotNull(buyLimitFill)
+        assertEquals(214.5, buyLimitFill!!.fillPrice, 0.0001)
+
+        val sellLimit = PaperOrder(
+            id = "ord_sl",
+            symbol = "AAPL",
+            side = "SELL",
+            orderType = "LIMIT",
+            quantity = 4.0,
+            limitPrice = 230.0,
+            status = "PENDING"
+        )
+        assertNull(PositionMonitor.evaluatePendingOrderFill(sellLimit, testQuote("AAPL", 229.0)))
+        val sellLimitFill = PositionMonitor.evaluatePendingOrderFill(sellLimit, testQuote("AAPL", 230.5))
+        assertNotNull(sellLimitFill)
+        assertEquals(230.5, sellLimitFill!!.fillPrice, 0.0001)
+
+        val buyStop = PaperOrder(
+            id = "ord_bs",
+            symbol = "AAPL",
+            side = "BUY",
+            orderType = "STOP",
+            quantity = 4.0,
+            stopPrice = 235.0,
+            status = "PENDING"
+        )
+        assertNull(PositionMonitor.evaluatePendingOrderFill(buyStop, testQuote("AAPL", 234.0)))
+        val buyStopFill = PositionMonitor.evaluatePendingOrderFill(buyStop, testQuote("AAPL", 235.5))
+        assertNotNull(buyStopFill)
+        assertEquals(235.5, buyStopFill!!.fillPrice, 0.0001)
+    }
+
+    @Test
+    fun `slippage and spread shifts buy fills higher and sell fills lower`() {
+        val base = 1000.0
+        val buyFill = RiskManagementEngine.applySlippageAndSpread(base, "BUY", slippagePct = 0.05, spreadPct = 0.02)
+        val sellFill = RiskManagementEngine.applySlippageAndSpread(base, "SELL", slippagePct = 0.05, spreadPct = 0.02)
+
+        assertTrue(buyFill > base)
+        assertTrue(sellFill < base)
+        assertEquals(1000.70, buyFill, 0.001)
+        assertEquals(999.30, sellFill, 0.001)
+    }
+
+    @Test
+    fun `yahoo finance adapter maps NSE BSE US commodity symbols and timeframes`() {
+        val adapter = YahooFinanceAdapter()
+        assertEquals("RELIANCE.NS", adapter.toYahooSymbol(MarketCatalog.findInstrument("RELIANCE")))
+        assertEquals("HDFCBANK.BO", adapter.toYahooSymbol(MarketCatalog.findInstrument("HDFCBANK")))
+        assertEquals("^NSEI", adapter.toYahooSymbol(MarketCatalog.findInstrument("NIFTY50")))
+        assertEquals("AAPL", adapter.toYahooSymbol(MarketCatalog.findInstrument("AAPL")))
+        assertEquals("GC=F", adapter.toYahooSymbol(MarketCatalog.findInstrument("XAUUSD")))
+        assertEquals("1m" to "5d", adapter.toYahooIntervalAndRange(Timeframe.M1))
+        assertEquals("1d" to "1y", adapter.toYahooIntervalAndRange(Timeframe.D1))
     }
 }

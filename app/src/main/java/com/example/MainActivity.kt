@@ -41,6 +41,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -55,6 +56,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -156,11 +160,23 @@ private fun TradeMindTerminalHost(user: FirebaseUser) {
                     aiRepo = GeminiAiRepository(),
                     currentUserId = user.uid,
                     userDisplayName = user.displayName ?: "Trader",
-                    userEmail = user.email ?: ""
+                    userEmail = user.email ?: "",
+                    appContext = context.applicationContext
                 )
             }
         }
     )
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.checkStops()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     val watchlistState by viewModel.watchlistState.collectAsStateWithLifecycle()
@@ -193,6 +209,7 @@ private fun TradeMindTerminalHost(user: FirebaseUser) {
     val backtestReport by viewModel.backtestReport.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
     val savedScreenerFilter by viewModel.savedScreenerFilter.collectAsStateWithLifecycle()
+    val isBackgroundWorkerEnabled by viewModel.isBackgroundAutomationEnabled.collectAsStateWithLifecycle()
 
     val profile = (profileState as? UiState.Success)?.data
     val positions = (paperPositionsState as? UiState.Success)?.data.orEmpty()
@@ -518,8 +535,19 @@ private fun TradeMindTerminalHost(user: FirebaseUser) {
                                     orders = orders,
                                     fxRateToAccount = viewModel::fxRateToAccountCurrency,
                                     onSelectSymbol = viewModel::selectInstrument,
-                                    onPlaceOrder = { sym, side, type, qty, lim, stp, sl, tp ->
-                                        viewModel.placePaperOrder(sym, side, type, qty, lim, stp, sl, tp)
+                                    onPlaceOrder = { sym, side, type, qty, lim, stp, sl, tp, slip, spread ->
+                                        viewModel.placePaperOrder(
+                                            symbol = sym,
+                                            side = side,
+                                            orderType = type,
+                                            quantity = qty,
+                                            limitPrice = lim,
+                                            stopPrice = stp,
+                                            stopLossPrice = sl,
+                                            takeProfitPrice = tp,
+                                            slippagePct = slip,
+                                            spreadPct = spread
+                                        )
                                     },
                                     onCancelOrder = viewModel::cancelPendingOrder,
                                     onResetAccount = viewModel::resetPaperAccount
@@ -530,6 +558,8 @@ private fun TradeMindTerminalHost(user: FirebaseUser) {
                                     profile = profile,
                                     strategies = strategies,
                                     auditLogsState = auditLogsState,
+                                    isBackgroundWorkerEnabled = isBackgroundWorkerEnabled,
+                                    onToggleBackgroundWorker = viewModel::toggleBackgroundAutomation,
                                     onSetMode = viewModel::setAutomatedMode,
                                     onToggleKillSwitch = viewModel::toggleKillSwitch,
                                     onRunPaperCycle = viewModel::runAutomatedPaperCycle,

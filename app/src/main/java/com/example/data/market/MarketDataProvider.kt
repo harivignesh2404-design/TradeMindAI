@@ -274,8 +274,214 @@ class FrankfurterFxAdapter(
     }
 }
 
+class YahooFinanceAdapter(
+    private val client: OkHttpClient = SharedMarketHttpClient.client
+) : MarketDataProvider {
+    override val providerName: String = "Yahoo Finance"
+
+    private companion object {
+        const val USER_AGENT =
+            "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+    }
+
+    internal fun toYahooSymbol(instrument: MarketInstrument): String {
+        val raw = instrument.symbol.trim()
+        if (raw.endsWith(".NS") || raw.endsWith(".BO") || raw.endsWith("=X") || raw.endsWith("=F") || raw.startsWith("^")) {
+            return raw
+        }
+        return when (raw.uppercase()) {
+            "NIFTY50" -> "^NSEI"
+            "XAUUSD" -> "GC=F"
+            "XAGUSD" -> "SI=F"
+            "WTI" -> "CL=F"
+            "NATGAS" -> "NG=F"
+            "EURUSD" -> "EURUSD=X"
+            "USDINR" -> "INR=X"
+            "GBPUSD" -> "GBPUSD=X"
+            else -> when (instrument.exchange.uppercase()) {
+                "NSE" -> "$raw.NS"
+                "BSE" -> "$raw.BO"
+                else -> raw
+            }
+        }
+    }
+
+    internal fun toYahooIntervalAndRange(timeframe: Timeframe): Pair<String, String> = when (timeframe) {
+        Timeframe.M1 -> "1m" to "5d"
+        Timeframe.M5 -> "5m" to "5d"
+        Timeframe.M15 -> "15m" to "5d"
+        Timeframe.M30 -> "30m" to "1mo"
+        Timeframe.H1 -> "60m" to "1mo"
+        Timeframe.H4 -> "60m" to "3mo"
+        Timeframe.D1 -> "1d" to "1y"
+        Timeframe.W1 -> "1wk" to "2y"
+        Timeframe.MO1 -> "1mo" to "5y"
+    }
+
+    private fun fetchChartJson(yahooSymbol: String, interval: String, range: String): JSONObject? {
+        val encoded = java.net.URLEncoder.encode(yahooSymbol, "UTF-8")
+        val url = "https://query1.finance.yahoo.com/v8/finance/chart/$encoded?interval=$interval&range=$range"
+        val req = Request.Builder()
+            .url(url)
+            .header("User-Agent", USER_AGENT)
+            .header("Accept", "application/json")
+            .build()
+        return client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return@use null
+            val body = resp.body?.string() ?: return@use null
+            JSONObject(body)
+        }
+    }
+
+    override suspend fun fetchQuote(instrument: MarketInstrument): MarketQuote? = withContext(Dispatchers.IO) {
+        try {
+            val ySym = toYahooSymbol(instrument)
+            val root = fetchChartJson(ySym, interval = "1d", range = "5d") ?: return@withContext null
+            val result = root.optJSONObject("chart")?.optJSONArray("result")?.optJSONObject(0)
+                ?: return@withContext null
+            val meta = result.optJSONObject("meta") ?: return@withContext null
+
+            val price = meta.optDouble("regularMarketPrice", Double.NaN)
+            if (price.isNaN() || price <= 0.0) return@withContext null
+
+            val prevClose = meta.optDouble("chartPreviousClose", meta.optDouble("previousClose", price))
+                .let { if (it.isNaN() || it <= 0.0) price else it }
+            val changePct = if (prevClose > 0.0) ((price - prevClose) / prevClose) * 100.0 else 0.0
+            val dayHigh = meta.optDouble("regularMarketDayHigh", price).let { if (it.isNaN() || it <= 0.0) price else it }
+            val dayLow = meta.optDouble("regularMarketDayLow", price).let { if (it.isNaN() || it <= 0.0) price else it }
+            val volume = meta.optDouble("regularMarketVolume", 0.0).let { if (it.isNaN()) 0.0 else it }
+            val marketTimeSec = meta.optLong("regularMarketTime", System.currentTimeMillis() / 1000L)
+            val timestampMs = marketTimeSec * 1000L
+
+            val marketState = meta.optString("marketState", "")
+            val sessionStatus = when {
+                instrument.market.name in listOf("FOREX", "COMMODITIES") -> MarketSessionStatus.CONTINUOUS_24_7
+                marketState.equals("REGULAR", ignoreCase = true) -> MarketSessionStatus.OPEN
+                marketState.equals("PRE", ignoreCase = true) || marketState.equals("PREPRE", ignoreCase = true) ->
+                    MarketSessionStatus.PRE_MARKET
+                else -> MarketSessionStatus.CLOSED
+            }
+
+            val annVol = if (price > 0.0 && dayHigh >= dayLow) {
+                ((dayHigh - dayLow) / price) * 100.0 * 15.87
+            } else 16.0
+
+            MarketQuote(
+                symbol = instrument.symbol,
+                market = instrument.market,
+                exchange = instrument.exchange,
+                currency = instrument.currency,
+                currentPrice = price,
+                previousClose = prevClose,
+                changePercent = changePct,
+                dailyHigh = dayHigh,
+                dailyLow = dayLow,
+                volume = volume,
+                marketCapLabel = instrument.marketCapLabel,
+                annualizedVolatilityPct = annVol,
+                timestampUtcMillis = timestampMs,
+                feedSource = DataFeedSource.LIVE_PUBLIC_API,
+                providerName = providerName,
+                sessionStatus = sessionStatus,
+                isStale = (System.currentTimeMillis() - timestampMs) > 4 * 86_400_000L,
+                spreadBps = when (instrument.market.name) {
+                    "FOREX" -> 1.5
+                    "COMMODITIES" -> 3.0
+                    else -> 2.5
+                }
+            )
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    override suspend fun fetchCandles(
+        instrument: MarketInstrument,
+        timeframe: Timeframe,
+        limit: Int
+    ): List<Candle> = withContext(Dispatchers.IO) {
+        try {
+            val ySym = toYahooSymbol(instrument)
+            val (interval, range) = toYahooIntervalAndRange(timeframe)
+            val root = fetchChartJson(ySym, interval, range) ?: return@withContext emptyList()
+            val result = root.optJSONObject("chart")?.optJSONArray("result")?.optJSONObject(0)
+                ?: return@withContext emptyList()
+            val timestamps = result.optJSONArray("timestamp") ?: return@withContext emptyList()
+            val quoteObj = result.optJSONObject("indicators")?.optJSONArray("quote")?.optJSONObject(0)
+                ?: return@withContext emptyList()
+
+            val opens = quoteObj.optJSONArray("open") ?: return@withContext emptyList()
+            val highs = quoteObj.optJSONArray("high") ?: return@withContext emptyList()
+            val lows = quoteObj.optJSONArray("low") ?: return@withContext emptyList()
+            val closes = quoteObj.optJSONArray("close") ?: return@withContext emptyList()
+            val volumes = quoteObj.optJSONArray("volume")
+
+            val parsed = ArrayList<Candle>(timestamps.length())
+            for (i in 0 until timestamps.length()) {
+                val tsSec = timestamps.optLong(i, -1L)
+                if (tsSec <= 0L) continue
+                val o = opens.optDouble(i, Double.NaN)
+                val h = highs.optDouble(i, Double.NaN)
+                val l = lows.optDouble(i, Double.NaN)
+                val c = closes.optDouble(i, Double.NaN)
+                if (o.isNaN() || h.isNaN() || l.isNaN() || c.isNaN()) continue
+                val v = volumes?.optDouble(i, 0.0)?.let { if (it.isNaN()) 0.0 else it } ?: 0.0
+                parsed.add(Candle(tsSec * 1000L, o, h, l, c, v))
+            }
+
+            val normalized = if (timeframe == Timeframe.H4 && parsed.size >= 4) {
+                parsed.chunked(4).map { grp ->
+                    Candle(
+                        timestampUtcMillis = grp.first().timestampUtcMillis,
+                        open = grp.first().open,
+                        high = grp.maxOf { it.high },
+                        low = grp.minOf { it.low },
+                        close = grp.last().close,
+                        volume = grp.sumOf { it.volume }
+                    )
+                }
+            } else {
+                parsed
+            }
+
+            if (normalized.size > limit) normalized.takeLast(limit) else normalized
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    override suspend fun fetchOrderBook(instrument: MarketInstrument): OrderBookSnapshot? = null
+
+    override suspend fun checkHealth(): ProviderHealth = withContext(Dispatchers.IO) {
+        val start = System.currentTimeMillis()
+        try {
+            val root = fetchChartJson("SPY", interval = "1d", range = "1d")
+            val ok = root?.optJSONObject("chart")?.optJSONArray("result")?.optJSONObject(0) != null
+            ProviderHealth(
+                providerName = providerName,
+                marketScope = "NSE (.NS), BSE (.BO), US Equities, Commodities & FX",
+                status = if (ok) "ONLINE" else "DEGRADED",
+                latencyMs = System.currentTimeMillis() - start,
+                isLiveConfigured = true,
+                lastCheckedUtcMillis = System.currentTimeMillis(),
+                notes = "Yahoo Finance v8 chart REST feed (no API key required; offline falls back to labeled Demo Feed)."
+            )
+        } catch (e: Exception) {
+            ProviderHealth(
+                providerName = providerName,
+                marketScope = "NSE (.NS), BSE (.BO), US Equities, Commodities & FX",
+                status = "OFFLINE",
+                latencyMs = -1,
+                isLiveConfigured = true,
+                lastCheckedUtcMillis = System.currentTimeMillis(),
+                notes = "Network error: ${e.localizedMessage ?: "unreachable"}"
+            )
+        }
+    }
+}
+
 class DemoSyntheticMarketAdapter : MarketDataProvider {
-    override val providerName: String = "TradeMind Demo Engine"
+    override val providerName: String = "TradeMind Demo Engine (Offline Fallback)"
 
     override suspend fun fetchQuote(instrument: MarketInstrument): MarketQuote {
         val candles = fetchCandles(instrument, Timeframe.H1, 60)
@@ -301,7 +507,7 @@ class DemoSyntheticMarketAdapter : MarketDataProvider {
             annualizedVolatilityPct = annVol,
             timestampUtcMillis = System.currentTimeMillis(),
             feedSource = DataFeedSource.DEMO_SYNTHETIC,
-            providerName = instrument.providerName,
+            providerName = "${instrument.providerName} (Offline Demo Fallback)",
             sessionStatus = if (instrument.exchange in listOf("NSE", "BSE", "NASDAQ", "NYSE")) {
                 MarketSessionStatus.OPEN
             } else {

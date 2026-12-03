@@ -126,4 +126,19 @@ object RiskManagementEngine {
         val reward = abs(target - entry)
         return reward / risk
     }
+
+    fun applySlippageAndSpread(
+        basePrice: Double,
+        side: String,
+        slippagePct: Double = 0.05,
+        spreadPct: Double = 0.02
+    ): Double {
+        if (basePrice <= 0.0) return basePrice
+        val totalImpact = (slippagePct.coerceAtLeast(0.0) + spreadPct.coerceAtLeast(0.0)) / 100.0
+        return if (side.equals("BUY", ignoreCase = true)) {
+            basePrice * (1.0 + totalImpact)
+        } else {
+            (basePrice * (1.0 - totalImpact)).coerceAtLeast(0.000001)
+        }
+    }
 }

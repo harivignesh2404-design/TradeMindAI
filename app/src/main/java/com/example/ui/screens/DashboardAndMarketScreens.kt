@@ -348,6 +348,11 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.labelMedium,
                                 color = TextSecondary
                             )
+                            Text(
+                                text = "Feed: ${activeQuote?.providerName ?: selectedInstrument.providerName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (candleFeedSource.isLive) EmeraldBull else AmberWarn
+                            )
                         }
                         OutlinedButton(
                             onClick = onOpenInstrumentDetail,
@@ -493,6 +498,7 @@ fun MarketsOverviewScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${inst.symbol} — ${inst.displayName}", style = MaterialTheme.typography.titleSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             Text("${inst.market.label} • ${inst.exchange} • ${ex?.tradingHoursSummary ?: ""}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("Provider: ${q?.providerName ?: inst.providerName}", style = MaterialTheme.typography.labelSmall, color = TextMuted)
                         }
                         FeedBadge(q?.feedSource ?: inst.feedSource)
                     }
@@ -541,6 +547,7 @@ fun InstrumentDetailScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("${instrument.symbol} • ${instrument.displayName}", style = MaterialTheme.typography.headlineSmall, color = TextPrimary)
                             Text("${instrument.exchange} • ${instrument.market.label} • Shorting: ${if (instrument.supportsShortSelling) "Permitted" else "Restricted"}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("Provider: ${quote?.providerName ?: instrument.providerName}", style = MaterialTheme.typography.labelSmall, color = if (feedSource.isLive) EmeraldBull else AmberWarn)
                         }
                         FeedBadge(feedSource)
                     }

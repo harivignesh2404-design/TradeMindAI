@@ -558,6 +558,8 @@ fun AutomatedTradingScreen(
     profile: UserProfile?,
     strategies: List<TradingStrategy>,
     auditLogsState: UiState<List<AuditLogEntry>>,
+    isBackgroundWorkerEnabled: Boolean = false,
+    onToggleBackgroundWorker: (Boolean) -> Unit = {},
     onSetMode: (String) -> Unit,
     onToggleKillSwitch: (Boolean) -> Unit,
     onRunPaperCycle: () -> Unit,
@@ -591,7 +593,7 @@ fun AutomatedTradingScreen(
                         }
                     }
                     Text(
-                        "Live real-money brokerage execution is locked by default. All automated runs route through the Risk Management Engine and execute in Paper Simulation only.",
+                        "Live real-money brokerage execution is locked by default. All automated runs route through the Risk Management Engine and execute in Paper Simulation only. Informational output, not financial advice.",
                         style = MaterialTheme.typography.bodySmall,
                         color = TextSecondary
                     )
@@ -627,6 +629,25 @@ fun AutomatedTradingScreen(
                             checked = killActive,
                             onCheckedChange = onToggleKillSwitch,
                             modifier = Modifier.testTag("kill_switch_toggle")
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CharcoalElevated, RoundedCornerShape(10.dp))
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Scheduled Background Auto-Paper (15 min)", style = MaterialTheme.typography.titleSmall, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                            Text("Runs AutomatedPaperWorker via WorkManager when mode is AUTOMATED_PAPER and Kill Switch is off", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                        }
+                        Switch(
+                            checked = isBackgroundWorkerEnabled,
+                            onCheckedChange = onToggleBackgroundWorker,
+                            modifier = Modifier.testTag("background_worker_toggle")
                         )
                     }
 
