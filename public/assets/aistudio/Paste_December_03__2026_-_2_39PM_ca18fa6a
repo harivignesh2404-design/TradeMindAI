@@ -1,0 +1,1173 @@
+# MASTER BUILD PROMPT — TRADEMIND AI
+## Advanced Multi-Market AI Algorithmic Trading Platform
+
+Act as an elite team consisting of:
+
+- Senior full-stack software architect
+- Quantitative developer
+- AI/ML engineer
+- Algorithmic trading systems engineer
+- Financial data engineer
+- Cybersecurity engineer
+- UI/UX designer
+- Database architect
+- DevOps engineer
+
+Your mission is to build a complete, scalable, professional-grade multi-market trading platform called TRADEMIND AI.
+
+This is not a simple trading dashboard, stock prediction website or chatbot.
+
+It must be a functional AI-powered algorithmic trading ecosystem with multi-market data integration, intelligent analysis, machine learning, strategy development, backtesting, automated paper trading, portfolio management, risk controls and future live broker execution.
+
+Build a real application with a proper frontend, backend, database, APIs, authentication and tested business logic.
+
+Do not generate only mockups or static components.
+
+==================================================
+1. PRODUCT IDENTITY
+==================================================
+
+Application: TradeMind AI
+
+Tagline: Intelligent Markets. Smarter Decisions.
+
+Product category: AI-powered multi-asset algorithmic trading platform.
+
+Primary objective:
+
+Create one centralized platform where users can analyze, monitor, simulate and eventually automate trading across different financial markets.
+
+Supported markets:
+
+A. STOCKS
+- Indian stocks: NSE and BSE
+- US stocks: NYSE and NASDAQ
+- Other international stock markets through supported data providers
+
+B. CRYPTOCURRENCY
+- Bitcoin
+- Ethereum
+- Other supported cryptocurrency pairs
+- Spot markets
+- Derivatives only where supported and legally permitted
+
+C. FOREX
+- Major currency pairs
+- Minor currency pairs
+- Exotic currency pairs where supported
+
+D. COMMODITIES
+- Gold
+- Silver
+- Crude oil
+- Natural gas
+- Agricultural commodities where data is available
+
+Design the application using a modular multi-market architecture so additional markets can be added without rewriting the entire application.
+
+Never assume that all markets have the same trading hours, order types, contract specifications, fees or regulations.
+
+==================================================
+2. CORE TECHNOLOGY ARCHITECTURE
+==================================================
+
+Use a scalable modular architecture.
+
+FRONTEND:
+- React
+- TypeScript
+- Vite
+- Tailwind CSS
+- Recharts
+- TradingView Lightweight Charts
+- Lucide React
+- TanStack Query
+
+BACKEND:
+- Node.js
+- TypeScript
+- Express.js
+- REST API
+- WebSocket connections
+- Modular service architecture
+
+DATABASE:
+- PostgreSQL
+- Prisma ORM
+- Redis for caching and streaming coordination when available
+- Database migrations
+- Proper indexing and relational constraints
+
+AUTHENTICATION:
+- Firebase Authentication or a secure equivalent
+- Google login
+- Email authentication
+- Session management
+- Role-based authorization
+
+AI:
+- Google Gemini API
+- Structured output
+- Server-side Gemini integration
+- Prompt versioning
+- AI analysis history
+
+MACHINE LEARNING:
+- Python
+- FastAPI
+- Pandas
+- NumPy
+- Scikit-learn
+- PyTorch where justified
+
+BACKGROUND PROCESSING:
+- Dedicated worker services
+- Queue-based execution
+- Retry mechanism
+- Job monitoring
+- Failure recovery
+
+INFRASTRUCTURE:
+- Environment variables
+- Docker-ready architecture
+- Structured logging
+- Automated tests
+- CI/CD-ready configuration
+
+Use mutually compatible stable dependencies.
+
+Never expose secrets in frontend code.
+
+If a service is unavailable, create a clearly documented adapter rather than pretending that it is connected.
+
+==================================================
+3. PROFESSIONAL APPLICATION INTERFACE
+==================================================
+
+Create a premium institutional trading terminal.
+
+Design language:
+
+- Dark navy background
+- Charcoal panels
+- Emerald green positive values
+- Red negative values
+- White primary typography
+- Muted grey secondary text
+- Professional financial data tables
+- Subtle animations
+- Minimal visual clutter
+
+The interface should be inspired by professional multi-asset trading terminals.
+
+MAIN SIDEBAR:
+
+1. Dashboard
+2. Markets
+3. AI Analyst
+4. AI Trading Signals
+5. ML Predictions
+6. Stock Screener
+7. Crypto Screener
+8. Forex Screener
+9. Commodity Screener
+10. Strategy Builder
+11. Backtesting
+12. Paper Trading
+13. Automated Trading
+14. Portfolio
+15. Watchlist
+16. Alerts
+17. Trading History
+18. AI Assistant
+19. Learning Center
+20. Settings
+
+TOP NAVIGATION:
+
+- Global search
+- Market selector
+- Market status
+- Notifications
+- Connection status
+- User profile
+
+Implement fully responsive layouts.
+
+Every navigation item must lead to a functional page.
+
+==================================================
+4. MULTI-MARKET DASHBOARD
+==================================================
+
+Create a centralized dashboard.
+
+Provide a market selector:
+
+- All Markets
+- Stocks
+- Cryptocurrency
+- Forex
+- Commodities
+
+Display relevant market indices and instruments based on the selected category.
+
+Market overview cards:
+
+- Current price
+- Previous close
+- Percentage change
+- Daily high
+- Daily low
+- Volume
+- Market capitalization where applicable
+- Volatility
+- Data timestamp
+
+Dashboard analytics:
+
+- Total portfolio value
+- Available capital
+- Invested capital
+- Realized profit/loss
+- Unrealized profit/loss
+- Daily P&L
+- Overall returns
+- Active strategies
+- Open positions
+- Active alerts
+- Paper trading status
+- Live trading connection status
+
+Add interactive candlestick charts.
+
+Timeframes:
+
+- 1 minute
+- 5 minutes
+- 15 minutes
+- 30 minutes
+- 1 hour
+- 4 hours
+- 1 day
+- 1 week
+- 1 month
+
+Support market-specific availability of timeframes.
+
+==================================================
+5. MARKET DATA ENGINE
+==================================================
+
+Build a modular data-provider system.
+
+Create a common interface for:
+
+- Latest quotes
+- Historical candles
+- OHLCV data
+- Order book data where available
+- Trading volume
+- Market status
+- Instrument metadata
+- Exchange information
+
+Potential providers:
+
+STOCKS:
+- Upstox
+- Zerodha Kite Connect
+- Dhan
+- Angel One SmartAPI
+- Polygon
+- Twelve Data
+
+CRYPTO:
+- Binance
+- Coinbase
+- Kraken
+
+FOREX AND COMMODITIES:
+- OANDA
+- Twelve Data
+- Other supported licensed providers
+
+Create individual provider adapters.
+
+Implement:
+
+- API rate-limit handling
+- Caching
+- Data validation
+- Timestamp normalization
+- Missing-data detection
+- Connection health checks
+- Reconnection logic
+- Provider failover where licensing and configuration permit
+
+Store timestamps in UTC and display according to user preferences.
+
+Never mix delayed data with real-time data without labeling it.
+
+Never fabricate prices or candles.
+
+Create demo mode with clearly labeled synthetic or sample data.
+
+==================================================
+6. AI MARKET INTELLIGENCE — GEMINI
+==================================================
+
+Integrate Google Gemini as the AI intelligence layer.
+
+The AI analyst should process verified structured market information.
+
+Analyze:
+
+- Market direction
+- Bullish and bearish trends
+- Momentum
+- Volatility
+- Trading volume
+- Support and resistance
+- Technical indicator evidence
+- Historical market context
+- Relevant news when a trusted news source is connected
+- Market-specific risks
+
+Generate structured analysis:
+
+{
+  "instrument": "",
+  "market": "",
+  "timeframe": "",
+  "data_timestamp": "",
+  "market_trend": "",
+  "sentiment": "",
+  "technical_observations": [],
+  "support_levels": [],
+  "resistance_levels": [],
+  "potential_setup": "",
+  "risk_factors": [],
+  "invalidation_conditions": [],
+  "explanation": ""
+}
+
+Validate every AI response against a schema.
+
+The AI must:
+- Distinguish facts from interpretations.
+- Never invent prices.
+- Never invent indicator values.
+- Disclose missing information.
+- Identify uncertainty.
+- Explain its conclusions.
+- Avoid guaranteed-profit claims.
+
+Gemini must not directly submit broker orders.
+
+==================================================
+7. QUANTITATIVE TECHNICAL ANALYSIS ENGINE
+==================================================
+
+Build a deterministic indicator engine.
+
+TREND:
+- SMA
+- EMA
+- MACD
+- ADX
+- Parabolic SAR
+
+MOMENTUM:
+- RSI
+- Stochastic
+- CCI
+- Williams %R
+- ROC
+
+VOLATILITY:
+- Bollinger Bands
+- ATR
+- Historical volatility
+- Keltner Channels
+
+VOLUME:
+- VWAP
+- OBV
+- Volume moving average
+- Money Flow Index
+
+PRICE ACTION:
+- Support and resistance
+- Breakout detection
+- Trendline analysis
+- Candlestick pattern recognition
+- Moving average crossovers
+
+All calculations must use actual validated market data.
+
+Add configurable indicator periods.
+
+Display indicators on interactive charts.
+
+Create unit tests for indicator calculations, including edge cases and insufficient data.
+
+==================================================
+8. MACHINE LEARNING PREDICTION ENGINE
+==================================================
+
+Create an independent ML service.
+
+Use Python, Pandas, NumPy and Scikit-learn.
+
+Use PyTorch only when a neural network provides a justified benefit.
+
+Implement modular prediction models:
+
+1. Trend classification
+2. Volatility forecasting
+3. Price movement probability estimation
+4. Market regime detection
+5. Anomaly detection
+6. Time-series forecasting experiments
+
+Potential models:
+
+- Random Forest
+- Gradient Boosting
+- XGBoost where installed and justified
+- Logistic Regression
+- Support Vector Machine
+- LSTM as an optional experimental model
+
+ML pipeline:
+
+1. Collect historical data.
+2. Validate data.
+3. Preprocess features.
+4. Engineer technical features.
+5. Split data chronologically.
+6. Train models.
+7. Validate models.
+8. Evaluate out-of-sample performance.
+9. Save model versions.
+10. Generate predictions.
+11. Monitor model drift.
+
+Prevent look-ahead bias and data leakage.
+
+Use walk-forward validation.
+
+Show:
+
+- Prediction horizon
+- Model version
+- Training period
+- Data timestamp
+- Estimated probabilities
+- Evaluation metrics
+- Model limitations
+
+Do not display a model's output as certainty.
+
+Do not automatically execute trades based solely on ML predictions.
+
+==================================================
+9. AI TRADING SIGNAL GENERATOR
+==================================================
+
+Generate signals:
+
+- BUY
+- SELL
+- HOLD
+- NO TRADE
+
+Combine:
+- Technical indicator evidence
+- Price action
+- Market regime
+- Volatility
+- ML estimates
+- Configured strategy conditions
+
+Signal information:
+
+- Instrument
+- Market
+- Exchange or provider
+- Current verified price
+- Data timestamp
+- Signal timestamp
+- Timeframe
+- Supporting indicators
+- Entry conditions
+- Stop-loss
+- Target levels
+- Risk/reward ratio
+- Invalidation conditions
+- Explanation
+- Confidence score with clear definition
+
+Use a transparent signal scoring engine.
+
+Do not generate signals if the data is stale, insufficient or invalid.
+
+Distinguish a strategy-generated signal from an AI-generated explanation.
+
+==================================================
+10. ALGORITHMIC STRATEGY BUILDER
+==================================================
+
+Build a visual strategy development interface.
+
+Users can create custom strategies.
+
+Supported conditions:
+
+- RSI above/below
+- MACD crossover
+- EMA crossover
+- SMA crossover
+- Bollinger Band breakout
+- Volume confirmation
+- Price breakout
+- ATR-based volatility condition
+- Multiple combined conditions
+
+Allow users to configure:
+
+- Strategy name
+- Target market
+- Instrument
+- Timeframe
+- Entry conditions
+- Exit conditions
+- Position sizing
+- Stop-loss
+- Take-profit
+- Trailing stop
+- Maximum open positions
+- Maximum daily loss
+
+Create a no-code visual condition builder.
+
+Provide sample strategies:
+
+1. EMA crossover
+2. RSI reversal
+3. MACD momentum
+4. Bollinger Band breakout
+5. VWAP strategy
+6. Trend-following strategy
+7. Volatility breakout
+
+Strategies must be market-aware and validate supported order types and trading sessions.
+
+Allow users to save, clone, edit, disable and delete strategies.
+
+==================================================
+11. HISTORICAL BACKTESTING ENGINE
+==================================================
+
+Build a proper event-driven backtesting engine.
+
+Features:
+
+- Select market
+- Select instrument
+- Select strategy
+- Select timeframe
+- Select historical date range
+- Initial capital
+- Position sizing
+- Commission
+- Spread
+- Slippage
+- Funding or financing costs where applicable
+- Applicable exchange fees and taxes
+
+Calculate:
+
+- Total trades
+- Winning trades
+- Losing trades
+- Win rate
+- Net profit
+- Net return
+- Profit factor
+- Maximum drawdown
+- Sharpe ratio
+- Sortino ratio
+- Average winning trade
+- Average losing trade
+- Expectancy
+- Risk/reward
+- Equity curve
+
+Include:
+
+- Trade-by-trade history
+- Entry and exit points
+- Stop-loss execution
+- Target execution
+- Benchmark comparison
+- Strategy comparison
+
+Prevent:
+- Look-ahead bias
+- Survivorship bias where relevant
+- Data leakage
+- Unrealistic fill assumptions
+
+Provide walk-forward testing and out-of-sample evaluation.
+
+Never describe historical backtesting as guaranteed future performance.
+
+==================================================
+12. PAPER TRADING ENGINE
+==================================================
+
+Create a complete multi-market paper trading environment.
+
+Default virtual balance: configurable, initially ₹1,00,000 for INR accounts.
+
+Allow users to select account currency.
+
+Support:
+
+- Virtual market orders
+- Virtual limit orders
+- Virtual stop orders
+- Long positions
+- Short positions only where supported by the simulated market rules
+- Position tracking
+- Order tracking
+- Trade history
+
+Support automated strategy execution in paper mode.
+
+Calculate:
+
+- Average entry price
+- Quantity
+- Position value
+- Unrealized P&L
+- Realized P&L
+- Trading costs
+- Available balance
+- Equity
+- Margin simulation where relevant
+
+Use market-specific execution rules.
+
+Prevent duplicate order execution.
+
+Persist paper trading state in the database.
+
+Add a reset account function with confirmation.
+
+==================================================
+13. AUTOMATED TRADING ORCHESTRATION
+==================================================
+
+Build an independent automated trading engine.
+
+It must support three operating modes:
+
+MODE 1: MANUAL
+Users analyze and manually place paper orders.
+
+MODE 2: AUTOMATED PAPER TRADING
+Users activate strategies that automatically create and manage virtual trades.
+
+MODE 3: LIVE BROKER EXECUTION
+An optional future capability requiring explicit configuration and authorization.
+
+Automated execution workflow:
+
+1. Receive validated market data.
+2. Update indicators.
+3. Evaluate strategy conditions.
+4. Generate a trading signal.
+5. Check current positions.
+6. Run risk validation.
+7. Check trading session and instrument rules.
+8. Generate an order proposal.
+9. Apply required user approval or configured authorization.
+10. Submit to the selected execution adapter.
+11. Track order status.
+12. Reconcile account positions.
+13. Record all events.
+
+Create:
+
+- Strategy start/stop
+- Pause all strategies
+- Emergency kill switch
+- Order cancellation
+- Execution logs
+- Failed-order handling
+- Duplicate-order protection
+- Retry policies
+- Connection monitoring
+
+For the initial release, automated execution must be limited to paper trading.
+
+Live execution must remain disabled until the broker integration, compliance requirements, risk controls and explicit user authorization are verified.
+
+==================================================
+14. LIVE BROKER INTEGRATION
+==================================================
+
+Create a modular broker adapter architecture.
+
+Potential integrations:
+
+INDIA:
+- Zerodha Kite Connect
+- Upstox
+- Dhan
+- Angel One
+
+CRYPTO:
+- Binance
+- Coinbase
+- Kraken
+
+FOREX:
+- OANDA
+- Other officially supported broker APIs
+
+INTERNATIONAL STOCKS:
+- Interactive Brokers
+- Other supported brokerage APIs
+
+Every broker adapter must independently implement:
+
+- Authentication
+- Account information
+- Instrument lookup
+- Market data capabilities
+- Order placement
+- Order cancellation
+- Order modification
+- Position retrieval
+- Order status
+- Execution reconciliation
+
+Do not assume one broker supports every market or order type.
+
+Use sandbox or test environments where available.
+
+Never store broker passwords in the browser.
+
+Use encrypted secret storage and OAuth where supported.
+
+Live trading must require:
+
+- Explicit opt-in
+- Broker connection
+- Account validation
+- Permissions validation
+- Instrument validation
+- Order preview
+- Risk checks
+- User authorization
+- Audit logging
+- Kill switch
+
+Do not activate live execution automatically.
+
+Implement broker-specific regulatory and exchange requirements before enabling execution.
+
+==================================================
+15. RISK MANAGEMENT ENGINE
+==================================================
+
+Create a centralized risk service.
+
+Default settings:
+
+- Risk per trade: 1%
+- Maximum daily loss: 3%
+- Maximum open positions: 5
+- Maximum portfolio exposure: configurable
+- Maximum strategy drawdown: configurable
+
+Allow users to change settings within supported safety limits.
+
+Implement:
+
+- Position sizing
+- Stop-loss calculation
+- Target calculation
+- Risk/reward calculation
+- Portfolio exposure
+- Correlation awareness
+- Daily loss monitoring
+- Maximum drawdown monitoring
+- Consecutive loss monitoring
+- Market-specific leverage checks
+- Margin checks
+- Concentration limits
+
+Use account-specific currency conversion and market-specific contract multipliers.
+
+Block trades when risk limits are breached.
+
+Never increase position size automatically to recover previous losses.
+
+The risk engine must be independent of Gemini and must be able to reject any proposed order.
+
+==================================================
+16. MULTI-MARKET SCREENER
+==================================================
+
+Build four market-specific screeners.
+
+STOCK SCREENER:
+- Gainers
+- Losers
+- Volume
+- Market capitalization
+- RSI
+- EMA
+- MACD
+- Breakouts
+
+CRYPTO SCREENER:
+- Price changes
+- Trading volume
+- Volatility
+- Momentum
+- Supported trading pairs
+
+FOREX SCREENER:
+- Currency pair movements
+- Spread
+- Volatility
+- Trend
+- Session activity
+
+COMMODITY SCREENER:
+- Price changes
+- Trend
+- Volatility
+- Volume where available
+
+Allow users to save filters.
+
+Never compare incompatible market metrics without normalization.
+
+==================================================
+17. PORTFOLIO MANAGEMENT
+==================================================
+
+Build a unified multi-asset portfolio.
+
+Features:
+
+- Holdings
+- Open positions
+- Closed positions
+- Asset allocation
+- Currency exposure
+- Realized P&L
+- Unrealized P&L
+- Daily performance
+- Monthly performance
+- Historical performance
+- Strategy performance
+- Trading costs
+
+Provide configurable base currency.
+
+Use reliable exchange-rate data for portfolio valuation.
+
+Clearly distinguish market value from available cash and margin.
+
+==================================================
+18. AI TRADING ASSISTANT
+==================================================
+
+Create an interactive Gemini-powered assistant.
+
+Name: TradeMind Assistant.
+
+Example questions:
+
+- Analyze Bitcoin.
+- Explain the current NIFTY trend.
+- Compare gold and silver.
+- Analyze EUR/USD.
+- Explain why a strategy generated a signal.
+- Evaluate my paper trading performance.
+- Explain the risks in my current portfolio.
+- Help me build an EMA crossover strategy.
+- Explain maximum drawdown.
+- What is volatility?
+- Explain my backtesting results.
+
+The assistant must use verified platform data.
+
+It must identify which market and timeframe are being discussed.
+
+It must not invent current market prices or claim to have placed trades.
+
+It cannot bypass the execution and risk management systems.
+
+==================================================
+19. ALERTS AND NOTIFICATIONS
+==================================================
+
+Implement:
+
+- Price alerts
+- Technical indicator alerts
+- Strategy alerts
+- Trading signal alerts
+- Paper execution alerts
+- Live order status alerts
+- Daily risk alerts
+- Broker disconnection alerts
+
+Support:
+- In-app notifications
+- Notification history
+- Email integration as an optional extension
+- Push notifications as an optional extension
+
+Allow users to configure notification preferences.
+
+==================================================
+20. SECURITY AND COMPLIANCE
+==================================================
+
+Implement:
+
+- Secure authentication
+- Authorization checks
+- Encrypted secrets
+- API key protection
+- Rate limiting
+- Input validation
+- Database access controls
+- Audit logs
+- Request validation
+- Session protection
+- Secure webhook validation
+- Error monitoring
+
+Financial operations must be validated server-side.
+
+Apply relevant jurisdiction-specific rules.
+
+For Indian securities trading, verify current SEBI, exchange and broker requirements before implementing live algorithmic execution.
+
+For international markets, implement the relevant broker and jurisdiction-specific requirements.
+
+Respect exchange market-data licensing.
+
+Provide clear disclosures that the platform is a software and analytical tool, not a guarantee of investment performance.
+
+==================================================
+21. DATABASE ARCHITECTURE
+==================================================
+
+Design a normalized PostgreSQL database.
+
+Tables:
+
+- users
+- user_preferences
+- connected_brokers
+- connected_data_providers
+- instruments
+- exchanges
+- market_quotes
+- historical_candles
+- watchlists
+- watchlist_items
+- strategies
+- strategy_conditions
+- backtest_runs
+- backtest_trades
+- paper_accounts
+- paper_orders
+- paper_positions
+- trades
+- portfolios
+- portfolio_holdings
+- risk_profiles
+- risk_events
+- ai_analyses
+- ml_predictions
+- alerts
+- notifications
+- execution_logs
+- audit_logs
+
+Include:
+
+- Foreign keys
+- Indexes
+- Constraints
+- Timestamps
+- User ownership
+- Soft deletion where appropriate
+- Database migrations
+
+Do not store unnecessary duplicate financial records.
+
+Ensure order execution and balance changes are transactionally consistent.
+
+==================================================
+22. REQUIRED PAGES
+==================================================
+
+Create fully functional pages:
+
+1. Landing page
+2. Authentication
+3. Main dashboard
+4. Multi-market overview
+5. Instrument detail
+6. AI analyst
+7. ML prediction center
+8. Technical analysis
+9. Trading signals
+10. Stock screener
+11. Crypto screener
+12. Forex screener
+13. Commodity screener
+14. Strategy builder
+15. Backtesting
+16. Paper trading
+17. Automated trading
+18. Portfolio analytics
+19. Watchlists
+20. Trading history
+21. Alerts and notifications
+22. AI assistant
+23. Education center
+24. Settings
+25. Broker connections
+
+Every page must have functional navigation and meaningful loading, error and empty states.
+
+==================================================
+23. TESTING AND QUALITY ASSURANCE
+==================================================
+
+Write automated tests for:
+
+- Technical indicator calculations
+- ML data preprocessing
+- ML inference validation
+- Signal generation
+- Strategy evaluation
+- Backtesting
+- Position sizing
+- Risk checks
+- Paper order execution
+- Database consistency
+- User authorization
+- Broker adapter interfaces
+
+Include:
+
+- Unit tests
+- Integration tests
+- API tests
+- End-to-end tests
+- Failure recovery tests
+
+Simulate:
+- Missing market data
+- Stale market data
+- Broker disconnection
+- Duplicate order requests
+- Invalid order quantities
+- Insufficient balance
+- Risk limit violations
+- Database failures
+
+No live order may bypass the risk engine.
+
+==================================================
+24. DEVELOPMENT ROADMAP
+==================================================
+
+Build in these phases.
+
+PHASE 1: Architecture and foundation
+PHASE 2: Authentication and database
+PHASE 3: Multi-market data infrastructure
+PHASE 4: Trading dashboard and charts
+PHASE 5: Technical analysis engine
+PHASE 6: Gemini AI analyst
+PHASE 7: Machine learning engine
+PHASE 8: Trading signal generation
+PHASE 9: Strategy builder
+PHASE 10: Backtesting engine
+PHASE 11: Paper trading
+PHASE 12: Risk management
+PHASE 13: Automated paper trading
+PHASE 14: Portfolio and notifications
+PHASE 15: Broker integration architecture
+PHASE 16: Live execution readiness assessment
+PHASE 17: Security audit and deployment
+
+Do not skip phases.
+
+At the end of each phase:
+- Compile the application.
+- Run relevant tests.
+- Fix errors.
+- Verify existing features.
+- Update documentation.
+- Report completed and incomplete features.
+
+==================================================
+25. FINAL DEVELOPMENT INSTRUCTIONS
+==================================================
+
+Build TradeMind AI as a genuine, advanced full-stack financial technology application.
+
+Prioritize:
+
+1. Correctness
+2. Security
+3. Reliable financial calculations
+4. Real market data
+5. Explainable AI
+6. Reliable order processing
+7. Risk management
+8. Performance
+9. Maintainability
+10. Premium user experience
+
+Never claim that an integration is operational when credentials are missing.
+
+Never fabricate live market information.
+
+Never allow Gemini to bypass deterministic financial controls.
+
+Never enable real-money trading by default.
+
+START NOW.
+
+First provide:
+
+1. Complete system architecture.
+2. Folder and file structure.
+3. Database schema.
+4. API endpoint plan.
+5. Service architecture.
+6. Environment variable template.
+7. Phase-by-phase development plan.
+
+Then implement PHASE 1 completely.
+
+Do not generate the entire application in one incomplete response. Build a reliable, testable application incrementally, preserving all previous work.

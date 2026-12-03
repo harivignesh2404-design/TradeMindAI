@@ -1,0 +1,243 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Trader profile, paper account capital, risk defaults, and automation state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "baseCurrency": { "type": "string", "enum": ["INR", "USD", "EUR", "GBP"] },
+        "paperInitialCapital": { "type": "number" },
+        "paperAvailableBalance": { "type": "number" },
+        "paperRealizedPnl": { "type": "number" },
+        "automatedMode": { "type": "string", "enum": ["MANUAL", "AUTOMATED_PAPER", "LIVE_LOCKED"] },
+        "killSwitchActive": { "type": "boolean" },
+        "riskPerTradePct": { "type": "number" },
+        "maxDailyLossPct": { "type": "number" },
+        "maxOpenPositions": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "baseCurrency", "paperInitialCapital", "paperAvailableBalance", "paperRealizedPnl", "automatedMode", "killSwitchActive", "riskPerTradePct", "maxDailyLossPct", "maxOpenPositions", "createdAt", "updatedAt"]
+    },
+    "WatchlistItem": {
+      "title": "WatchlistItem",
+      "description": "Tracked financial instrument in user watchlist.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "market": { "type": "string" },
+        "exchange": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "market", "exchange", "createdAt", "updatedAt"]
+    },
+    "TradingStrategy": {
+      "title": "TradingStrategy",
+      "description": "Algorithmic strategy definition created or cloned by user.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "market": { "type": "string" },
+        "instrumentSymbol": { "type": "string" },
+        "timeframe": { "type": "string" },
+        "indicatorType": { "type": "string" },
+        "primaryPeriod": { "type": "integer" },
+        "secondaryPeriod": { "type": "integer" },
+        "entryRuleSummary": { "type": "string" },
+        "exitRuleSummary": { "type": "string" },
+        "stopLossPct": { "type": "number" },
+        "takeProfitPct": { "type": "number" },
+        "trailingStopPct": { "type": "number" },
+        "positionSizePct": { "type": "number" },
+        "maxOpenPositions": { "type": "integer" },
+        "maxDailyLossPct": { "type": "number" },
+        "active": { "type": "boolean" },
+        "paperAutoEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "market", "instrumentSymbol", "timeframe", "indicatorType", "primaryPeriod", "secondaryPeriod", "entryRuleSummary", "exitRuleSummary", "stopLossPct", "takeProfitPct", "trailingStopPct", "positionSizePct", "maxOpenPositions", "maxDailyLossPct", "active", "paperAutoEnabled", "createdAt", "updatedAt"]
+    },
+    "PaperOrder": {
+      "title": "PaperOrder",
+      "description": "Simulated paper order with idempotency key and risk validation audit.",
+      "type": "object",
+      "properties": {
+        "clientOrderId": { "type": "string" },
+        "symbol": { "type": "string" },
+        "market": { "type": "string" },
+        "exchange": { "type": "string" },
+        "side": { "type": "string", "enum": ["BUY", "SELL"] },
+        "orderType": { "type": "string", "enum": ["MARKET", "LIMIT", "STOP"] },
+        "quantity": { "type": "number" },
+        "limitPrice": { "type": "number" },
+        "stopPrice": { "type": "number" },
+        "executedPrice": { "type": "number" },
+        "tradingCost": { "type": "number" },
+        "status": { "type": "string", "enum": ["PENDING", "FILLED", "CANCELLED", "REJECTED"] },
+        "strategyId": { "type": "string" },
+        "currency": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["clientOrderId", "symbol", "market", "exchange", "side", "orderType", "quantity", "executedPrice", "tradingCost", "status", "currency", "createdAt", "updatedAt"]
+    },
+    "PaperPosition": {
+      "title": "PaperPosition",
+      "description": "Open or closed paper trading position.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "market": { "type": "string" },
+        "exchange": { "type": "string" },
+        "side": { "type": "string", "enum": ["LONG", "SHORT"] },
+        "quantity": { "type": "number" },
+        "avgEntryPrice": { "type": "number" },
+        "stopLoss": { "type": "number" },
+        "takeProfit": { "type": "number" },
+        "realizedPnl": { "type": "number" },
+        "currency": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "CLOSED"] },
+        "strategyId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "market", "exchange", "side", "quantity", "avgEntryPrice", "realizedPnl", "currency", "status", "createdAt", "updatedAt"]
+    },
+    "BacktestRun": {
+      "title": "BacktestRun",
+      "description": "Persisted event-driven historical backtest summary.",
+      "type": "object",
+      "properties": {
+        "strategyName": { "type": "string" },
+        "symbol": { "type": "string" },
+        "market": { "type": "string" },
+        "timeframe": { "type": "string" },
+        "initialCapital": { "type": "number" },
+        "netProfit": { "type": "number" },
+        "netReturnPct": { "type": "number" },
+        "winRatePct": { "type": "number" },
+        "maxDrawdownPct": { "type": "number" },
+        "sharpeRatio": { "type": "number" },
+        "sortinoRatio": { "type": "number" },
+        "profitFactor": { "type": "number" },
+        "totalTrades": { "type": "integer" },
+        "expectancy": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["strategyName", "symbol", "market", "timeframe", "initialCapital", "netProfit", "netReturnPct", "winRatePct", "maxDrawdownPct", "sharpeRatio", "sortinoRatio", "profitFactor", "totalTrades", "expectancy", "createdAt"]
+    },
+    "SavedAiAnalysis": {
+      "title": "SavedAiAnalysis",
+      "description": "Structured Gemini market intelligence report persisted for auditability.",
+      "type": "object",
+      "properties": {
+        "instrument": { "type": "string" },
+        "market": { "type": "string" },
+        "timeframe": { "type": "string" },
+        "dataTimestamp": { "type": "string" },
+        "marketTrend": { "type": "string" },
+        "sentiment": { "type": "string" },
+        "potentialSetup": { "type": "string" },
+        "explanation": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["instrument", "market", "timeframe", "dataTimestamp", "marketTrend", "sentiment", "potentialSetup", "explanation", "createdAt"]
+    },
+    "PriceAlert": {
+      "title": "PriceAlert",
+      "description": "User-configured price, indicator, or risk alert rule.",
+      "type": "object",
+      "properties": {
+        "symbol": { "type": "string" },
+        "market": { "type": "string" },
+        "conditionType": { "type": "string" },
+        "thresholdValue": { "type": "number" },
+        "active": { "type": "boolean" },
+        "triggered": { "type": "boolean" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["symbol", "market", "conditionType", "thresholdValue", "active", "triggered", "message", "createdAt", "updatedAt"]
+    },
+    "BrokerConnection": {
+      "title": "BrokerConnection",
+      "description": "Modular broker adapter configuration metadata (no raw passwords stored).",
+      "type": "object",
+      "properties": {
+        "brokerName": { "type": "string" },
+        "marketScope": { "type": "string" },
+        "environmentMode": { "type": "string", "enum": ["SANDBOX", "LIVE_DISABLED"] },
+        "connected": { "type": "boolean" },
+        "liveTradingOptIn": { "type": "boolean" },
+        "complianceVerified": { "type": "boolean" },
+        "apiKeyLabel": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brokerName", "marketScope", "environmentMode", "connected", "liveTradingOptIn", "complianceVerified", "apiKeyLabel", "createdAt", "updatedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable execution, risk-block, and security audit log entry.",
+      "type": "object",
+      "properties": {
+        "eventType": { "type": "string" },
+        "category": { "type": "string" },
+        "message": { "type": "string" },
+        "severity": { "type": "string", "enum": ["INFO", "WARNING", "CRITICAL"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["eventType", "category", "message", "severity", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User trading account, capital, risk limits, and automation state."
+    },
+    "/users/{userId}/watchlists/{itemId}": {
+      "schema": { "$ref": "#/entities/WatchlistItem" },
+      "description": "User watchlist items."
+    },
+    "/users/{userId}/strategies/{strategyId}": {
+      "schema": { "$ref": "#/entities/TradingStrategy" },
+      "description": "User algorithmic trading strategies."
+    },
+    "/users/{userId}/paperOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/PaperOrder" },
+      "description": "User paper trading orders."
+    },
+    "/users/{userId}/paperPositions/{positionId}": {
+      "schema": { "$ref": "#/entities/PaperPosition" },
+      "description": "User paper trading positions."
+    },
+    "/users/{userId}/backtestRuns/{runId}": {
+      "schema": { "$ref": "#/entities/BacktestRun" },
+      "description": "User saved historical backtest runs."
+    },
+    "/users/{userId}/aiAnalyses/{analysisId}": {
+      "schema": { "$ref": "#/entities/SavedAiAnalysis" },
+      "description": "User saved Gemini structured market analyses."
+    },
+    "/users/{userId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/PriceAlert" },
+      "description": "User price and indicator alerts."
+    },
+    "/users/{userId}/brokerConnections/{brokerId}": {
+      "schema": { "$ref": "#/entities/BrokerConnection" },
+      "description": "User broker adapter connection metadata."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Append-only risk and execution audit logs."
+    }
+  }
+}

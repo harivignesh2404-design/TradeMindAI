@@ -1,0 +1,6 @@
+{
+  "name": "TradeMind AI",
+  "description": "AI-powered multi-market algorithmic trading platform with technical analysis, strategy builder, backtesting, paper trading, risk controls, and Gemini AI market intelligence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
